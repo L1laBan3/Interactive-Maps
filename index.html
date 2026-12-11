@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Guiana coast mangrove explorer</title>
+<meta name="claude:search" content="An interactive map explorer of mangrove gain, loss and canopy cover along the coasts of Suriname and French Guiana, with Landsat before-and-after comparisons, flight survey lines, and charts of mangrove area through ENSO years and ERA5 weather for flight planning. Satellite map with layer switcher, swipe slider and chart toggles, in deep mangrove green.">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f7f8f3,#0f1a14);--ink:light-dark(#13241a,#e6efe8);--mute:light-dark(#4d6152,#9fb5a5);--deep:light-dark(#2d4a33,#1b3022);--sage:light-dark(#7f9c7d,#5d7b5f);--line:light-dark(#d5ddd3,#2a3d30);--card:light-dark(#ffffff,#152219);--gain:#1f4fff;--loss:#ff2a1a;--sea:light-dark(#bfe3ee,#0d1c24);--land:light-dark(#f4f2e6,#1d2a22)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Overpass,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-weight:800;line-height:1.05;margin:0}
+h2{font-size:clamp(28px,4vw,40px)}h3{font-size:19px;line-height:1.2}
+a{color:inherit}.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+button,select,input{font:inherit}
+.scroll{overflow-x:auto}html{scroll-padding-top:72px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--deep);color:#f2f6ef}
+header .wrap{padding-top:28px;padding-bottom:22px;display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:24px;align-items:end}
+header h1{font-size:clamp(32px,5vw,52px)}
+header p{margin:12px 0 0;max-width:62ch;color:#d7e3d6}
+.figs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.fig{border-top:2px solid #9fc19c;padding-top:8px}
+.fig b{display:block;font-size:28px;font-weight:800;line-height:1.1}
+.fig span{font-size:13px;color:#c5d6c3}
+nav.secs{background:var(--deep);border-top:1px solid #3d5c44}
+nav.secs .wrap{display:flex;gap:22px;padding-top:8px;padding-bottom:10px;white-space:nowrap}
+nav.secs a{color:#e6efe4;text-decoration:none;font-weight:600;font-size:15px;flex:none}
+nav.secs a:hover{text-decoration:underline}
+@media(max-width:800px){header .wrap{grid-template-columns:1fr}}
+@media(min-width:900px){nav.secs{position:sticky;top:0;z-index:1000}}
+</style>
+<header>
+  <div class="wrap">
+    <div>
+      <h1>The Guiana coast's mangroves move with the mud</h1>
+      <p>Along Suriname and French Guiana, mangroves are lost and gained at the same seaward edge, as the coast erodes and builds out with migrating mud banks. Explore 40 years of change from Zhang et al. (2026), the planned survey flights, and the weather that shapes when to fly.</p>
+    </div>
+    <div class="figs" id="figs"></div>
+  </div>
+</header>
+<nav class="secs"><div class="wrap scroll">
+  <a href="#map-sec">Map</a><a href="#hotspots">Hotspots</a><a href="#area">Area and ENSO</a><a href="#climate">Flight weather</a><a href="#skies">Seasonal skies</a><a href="#drivers">Drivers and limits</a><a href="#sources">Sources</a>
+</div></nav>
+
+<style>
+#map-sec{display:grid;grid-template-columns:minmax(0,1fr) 330px;border-bottom:1px solid var(--line)}
+#mapbox{position:relative;height:min(76vh,740px);min-height:440px}
+#map{position:absolute;inset:0;background:var(--sea)}
+.leaflet-container{font:inherit}
+.leaflet-image-layer.px{image-rendering:pixelated}
+aside.panel{background:var(--card);border-left:1px solid var(--line);padding:16px 18px;overflow-y:auto;max-height:min(76vh,740px)}
+.panel h3{margin:14px 0 6px;font-size:15px;color:var(--mute)}
+.panel h3:first-child{margin-top:0}
+.opt{display:flex;gap:10px;align-items:center;min-height:40px;cursor:pointer;font-size:15px}
+.opt input{width:20px;height:20px;accent-color:var(--deep);flex:none}
+.seg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.seg button{flex:1;min-height:40px;border:0;background:transparent;color:var(--ink);cursor:pointer;font-weight:600;font-size:14px}
+.seg button[aria-pressed=true]{background:var(--deep);color:#fff}
+.legend{font-size:14px;margin-top:8px}
+.legend .row{display:flex;gap:8px;align-items:center;margin:3px 0}
+.sw{width:16px;height:16px;border-radius:3px;flex:none}
+.ramp{height:12px;border-radius:3px;background:linear-gradient(90deg,#ffffe5,#d9f0a3,#78c679,#238443,#004529)}
+.ramp+.ticks{display:flex;justify-content:space-between;font-size:13px;color:var(--mute)}
+.note{font-size:13px;color:var(--mute);margin-top:8px}
+#hotpanel{display:none;border-top:1px solid var(--line);margin-top:14px;padding-top:12px}
+#hotpanel.on{display:block}
+#hotpanel p{font-size:14px;margin:6px 0}
+input[type=range]{width:100%;height:40px;accent-color:var(--deep)}
+.close{background:none;border:1px solid var(--line);border-radius:8px;min-height:40px;padding:0 12px;color:var(--ink);cursor:pointer;font-weight:600}
+#swline{position:absolute;top:0;bottom:0;width:3px;background:#fff;box-shadow:0 0 0 1px #0006;z-index:600;pointer-events:none;display:none}
+.mlabel{position:absolute;top:10px;z-index:600;background:#13241ae0;color:#fff;font-size:13px;font-weight:600;padding:4px 8px;border-radius:6px;display:none;pointer-events:none}
+#lblB{left:56px}#lblA{right:10px}
+#offline{position:absolute;left:10px;bottom:24px;z-index:600;background:var(--card);color:var(--ink);font-size:13px;padding:6px 10px;border-radius:6px;max-width:300px;display:none;box-shadow:0 1px 4px #0004}
+.tower-lbl{background:#13241ad9;color:#fff;border:0;font-weight:600;box-shadow:none}
+.tower-lbl::before{display:none}
+@media(max-width:900px){#map-sec{grid-template-columns:1fr}aside.panel{border-left:0;border-top:1px solid var(--line);max-height:none}#mapbox{height:62vh}}
+</style>
+<section id="map-sec">
+  <div id="mapbox">
+    <div id="map" role="region" aria-label="Map of mangrove change along the Suriname and French Guiana coast"></div>
+    <div id="swline"></div>
+    <div class="mlabel" id="lblB">2003–2005</div><div class="mlabel" id="lblA">2022–2024</div>
+    <div id="offline">Satellite imagery could not load here, so the plain map is shown. It loads on the published site.</div>
+  </div>
+  <aside class="panel">
+    <h3>Mangrove layer</h3>
+    <div id="layerOpts"></div>
+    <div class="legend" id="legend"></div>
+    <h3>On the map</h3>
+    <label class="opt"><input type="checkbox" id="tgFlights" checked> Planned survey flights</label>
+    <label class="opt"><input type="checkbox" id="tgTower" checked> Guyaflux tower</label>
+    <label class="opt"><input type="checkbox" id="tgHot" checked> Hotspot boxes</label>
+    <h3>Base map</h3>
+    <div class="seg" id="baseSeg"><button type="button" data-b="sat" aria-pressed="true">Satellite</button><button type="button" data-b="plain" aria-pressed="false">Plain</button></div>
+    <p class="note">Zoom in past the regional view to see the full 30 m detail. Click a dashed hotspot box to compare Landsat images from before and after.</p>
+    <div id="hotpanel">
+      <h3 id="hotTitle"></h3>
+      <p id="hotText"></p>
+      <div class="seg" id="hotMode"><button type="button" data-m="landsat" aria-pressed="true">Landsat before/after</button><button type="button" data-m="wc" aria-pressed="false">Land cover + roads</button></div>
+      <div id="swipeBox"><label for="swipe" class="note">Drag to compare 2003–2005 (left) with 2022–2024 (right)</label><input type="range" id="swipe" min="0" max="100" value="50"></div>
+      <div id="wcLegend" class="legend" hidden></div>
+      <p><button type="button" class="close" id="hotClose">Back to the whole coast</button></p>
+    </div>
+  </aside>
+</section>
+
+<style>
+section.band{padding:56px 0;border-bottom:1px solid var(--line)}
+.lead{max-width:68ch;color:var(--mute);margin:12px 0 0;font-size:17px}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px;margin-top:26px}
+.hcard{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;text-align:left;color:var(--ink);cursor:pointer;display:flex;flex-direction:column;gap:6px;min-height:44px}
+.hcard:hover,.hcard:focus-visible{border-color:var(--deep);outline:none;box-shadow:0 0 0 2px var(--sage)}
+.tag{font-size:13px;font-weight:800;padding:2px 8px;border-radius:999px;color:#fff;align-self:flex-start}
+.tag.loss{background:var(--loss)}.tag.gain{background:var(--gain)}
+.hcard p{margin:0;font-size:15px;color:var(--mute)}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:26px;margin-top:26px}
+.cols p{margin:6px 0 0}
+</style>
+<section class="band" id="hotspots"><div class="wrap">
+  <h2>Loss and gain both happen at the shoreline</h2>
+  <p class="lead">Both the 1984–2023 and 2004–2023 maps show the same pattern. Mangroves increase in central Suriname between 56°W and 55°W and along a stretch of French Guiana between 54°W and 53°W. They decline along Suriname's west coast between 57°W and 56°W, and in eastern French Guiana by 52°W.</p>
+  <div class="cards" id="hotCards"></div>
+  <div class="cols">
+    <div><h3>Canopy follows change</h3><p>The densest canopy and the closed mangrove forest (over 80% cover) sit in the areas that gained mangroves. Areas that lost mangroves are mostly open or woodland forest with thinner canopy. Sparse canopy is hard to see anywhere along the coast.</p></div>
+    <div><h3>Loss is at the seaward edge</h3><p>Loss is concentrated at the seaward edge, away from mapped roads and developed land. In the Landsat images, mangroves along the shore in 2004 are water by 2023. Suriname also has scattered inland loss patches that the images don't explain.</p></div>
+    <div><h3>Gain colonises mudflats</h3><p>New mangroves grow on the seaward side of the existing belt, far from roads and development. What look like bare mudflats in 2004 are mangrove by 2023, most clearly in French Guiana.</p></div>
+  </div>
+</div></section>
+
+<style>
+.ctrls{display:flex;flex-wrap:wrap;gap:12px;margin:22px 0 10px;align-items:end}
+.ctrls .seg{min-width:min(100%,260px)}
+.ctrls label{display:grid;gap:4px;font-size:13px;color:var(--mute);font-weight:600}
+select{min-height:44px;font-size:16px;padding:0 10px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--ink)}
+.chart{width:100%;height:460px;background:var(--card);border:1px solid var(--line);border-radius:10px}
+.cap{max-width:72ch;margin:12px 0 0}
+.keyrow{display:flex;flex-wrap:wrap;gap:16px;font-size:14px;color:var(--mute);margin-top:10px}
+.keyrow span{display:flex;gap:6px;align-items:center}
+</style>
+<section class="band" id="area"><div class="wrap">
+  <h2>Suriname's worst losses line up with the strongest El Niños</h2>
+  <p class="lead">Year-to-year change in mapped mangrove area, 1984–2023, with ENSO phases from NOAA's Oceanic Niño Index. Suriname's losses in 1998 and 2015–16 coincide with the two strongest El Niño events, but the pattern isn't consistent across years or between the two countries.</p>
+  <div class="ctrls"><div class="seg" id="areaSeg"><button type="button" data-v="change" aria-pressed="true">Change from previous year</button><button type="button" data-v="area" aria-pressed="false">Total area</button></div></div>
+  <div class="chart" id="areaChart" style="height:520px"></div>
+  <div class="keyrow"><span><i class="sw" style="background:#1b7a35"></i>Area gained</span><span><i class="sw" style="background:#8b4513"></i>Area lost</span><span><i class="sw" style="background:#ff2a1a33"></i>El Niño</span><span><i class="sw" style="background:#1f77b433"></i>La Niña</span></div>
+</div></section>
+
+<section class="band" id="climate"><div class="wrap">
+  <h2>Morning flights dodge the most storms</h2>
+  <p class="lead">ERA5 weather for the coast, 2004–2023. The Aug–Sep deployment window is shaded. Afternoons have a consistently higher convective fraction than mornings, and the gap widens in August–October. Morning flights would meaningfully reduce exposure to convective storms.</p>
+  <div class="ctrls">
+    <label>Place<select id="cPlace"><option>Suriname</option><option>French Guiana</option></select></label>
+    <label>View<select id="cView"><option value="daily">Typical year vs 2015/16 El Niño</option><option value="ampm" selected>Morning vs afternoon</option><option value="weekly">2015 and 2016 vs other years (weekly)</option></select></label>
+    <label>Measure<select id="cVar"></select></label>
+    <label id="winWrap">Time of day<select id="cWin"><option value="am">8am–12pm</option><option value="pm">12pm–4pm</option></select></label>
+  </div>
+  <div class="chart" id="climChart"></div>
+  <p class="cap" id="climCap"></p>
+</div></section>
+
+<style>
+.strip{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(min(84%,440px),1fr);gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;margin-top:24px;padding-bottom:6px}
+.strip figure{margin:0;scroll-snap-align:start;background:var(--card);border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.strip img{width:100%;aspect-ratio:1100/839;object-fit:cover;display:block}
+.strip figcaption{padding:10px 14px 14px;font-size:15px}
+.strip b{display:block;font-size:17px}
+.navbtn{display:flex;gap:8px;margin-top:10px}
+.navbtn button{min-height:44px;min-width:44px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;cursor:pointer;font-weight:600;padding:0 14px}
+</style>
+<section class="band" id="skies"><div class="wrap">
+  <h2>One clear day per season, from overcast to open sky</h2>
+  <p class="lead">Sentinel-2 true-colour snapshots of the Suriname coast, one per season (2021–22). They're single days, so they show what conditions can look like rather than averages.</p>
+  <div class="strip" id="strip" tabindex="0" aria-label="Seasonal cloud snapshots"></div>
+  <div class="navbtn"><button type="button" id="prevS" aria-label="Previous snapshot">Previous</button><button type="button" id="nextS" aria-label="Next snapshot">Next</button></div>
+</div></section>
+
+<style>
+.lim{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:14px;margin-top:24px}
+.lim div{background:var(--deep);color:#eef4ec;border-radius:10px;padding:18px}
+.lim div:nth-child(2){background:var(--sage);color:#0f1a14}
+.lim h3{margin-bottom:8px}
+.lim p{margin:0}
+</style>
+<section class="band" id="drivers"><div class="wrap">
+  <h2>The pattern points to a shifting coast, not roads or clearing</h2>
+  <p class="lead">The patterns are consistent with the coast eroding and building out as mud banks move along it. Social, political and indirect human drivers can't be assessed with these data.</p>
+  <div class="lim">
+    <div><h3>Gain and loss maps compare two years</h3><p>They can miss what happens in between. A year-by-year animation of the annual maps would show each step.</p></div>
+    <div><h3>Canopy cover isn't biomass</h3><p>A biomass dataset would help track the carbon side for any climate monitoring of interest.</p></div>
+  </div>
+</div></section>
+
+<style>
+#sources ul{padding-left:20px;margin:14px 0 0;max-width:80ch}
+#sources li{margin:8px 0}
+footer{background:var(--deep);color:#d7e3d6;padding:22px 0;font-size:14px}
+</style>
+<section class="band" id="sources"><div class="wrap">
+  <h2>Data and methods</h2>
+  <ul>
+    <li><b>Mangrove extent, gain/loss and canopy cover:</b> Zhang et al. (2026) annual mangrove maps, 1984–2023 (CGMD-Extent30, CGMD-AFCC30), accessed through Google Earth Engine. Gain/loss compares the first and last year of each period. Canopy classes: sparse &lt;20%, woodland 20–50%, open 50–80%, closed &gt;80%. Shown at 30 m when zoomed in and as a coarser summary in the regional view.</li>
+    <li><b>Area through time:</b> annual mangrove area per country inside the study box (57.5°W–51°W, 3.9°N–6.2°N), from the same dataset.</li>
+    <li><b>ENSO phases:</b> NOAA Climate Prediction Center Oceanic Niño Index. Episodes are 5+ consecutive overlapping seasons at or beyond ±0.5 °C.</li>
+    <li><b>Weather:</b> ERA5 reanalysis (ECMWF / Copernicus Climate Change Service) via Google Earth Engine. Suriname box about 5.5–6.25°N, 58–54°W. Daily values are averaged over 2004–2023 and smoothed over 7 days. Weekly bands show the middle 80% of years other than 2015–16, smoothed over 3 weeks. Convective fraction is convective ÷ total precipitation on days with rain.</li>
+    <li><b>Before/after imagery:</b> three-year cloud-free Landsat composites (2003–2005 and 2022–2024). <b>Land cover:</b> ESA WorldCover 2021. <b>Roads:</b> OpenStreetMap, via overpass turbo.</li>
+    <li><b>Survey flights:</b> planned Zamboni patterns and survey boxes from the BlueCarbon Suriname flight plan. <b>Guyaflux tower:</b> ICOS station GF-Guy, 5.2787°N, 52.9248°W.</li>
+    <li><b>Seasonal snapshots:</b> Sentinel-2 L2A true colour, from Copernicus Browser. <b>Basemap:</b> Esri World Imagery; country outlines from Natural Earth.</li>
+    <li><b>Code and data:</b> <a href="https://github.com/L1laBan3/Suriname-Mangrove-Project">Suriname-Mangrove-Project</a> (analysis notebook) and <a href="https://github.com/L1laBan3/interactive-maps">interactive-maps</a> (this site).</li>
+  </ul>
+</div></section>
+<footer><div class="wrap">Shania L. Brace · Suriname and French Guiana mangrove climate assessment and habitat trends</div></footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdn.plot.ly/plotly-basic-2.35.2.min.js"></script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const css = v => getComputedStyle(document.body).getPropertyValue(v).trim() || '#13241a';
+const fmt = (v, d = 0) => v.toLocaleString('en', {maximumFractionDigits: d, minimumFractionDigits: d});
+
+/* ---------------- static content ---------------- */
+const LAYERS = [
+  {id: 'gainloss_2004_2023', name: 'Gain and loss, 2004–2023'},
+  {id: 'gainloss_1984_2023', name: 'Gain and loss, 1984–2023'},
+  {id: 'canopy_cover_2023', name: 'Canopy cover, 2023'},
+  {id: 'canopy_class_2023', name: 'Canopy class, 2023'},
+  {id: 'none', name: 'None'}];
+const HOTTXT = {
+  suriname_loss: ['Coronie coast, Suriname', 'Between Nieuw Nickerie and Totness. Mangroves along the shore in 2004 have become water by 2023, with scattered inland loss patches behind the coast.'],
+  fguiana_loss: ['Kourou to Sinnamary, French Guiana', 'Loss in a thin band at the seaward edge, away from roads and developed land.'],
+  suriname_gain: ['Saramacca coast, Suriname', 'West of Paramaribo. New mangroves have grown on the seaward side of the existing belt.'],
+  fguiana_gain: ['Around Iracoubo, French Guiana', 'Bare mudflats in 2004 colonised by mangroves by 2023, the clearest example in the set.']};
+const WC = [['Tree cover', '#006400'], ['Shrubland', '#ffbb22'], ['Grassland', '#ffff4c'], ['Cropland', '#f096ff'], ['Built-up', '#4d4d4d'], ['Bare', '#b4b4b4'], ['Water', '#cde6f5'], ['Herbaceous wetland', '#0096a0'], ['Mangroves', '#00cf75']];
+const SKIES = [
+  ['mam', 'MAM · April 2021', 'Scattered, moderately dense cumulus over the coastline: patchy rather than a solid blanket, as expected in the transitional wet season.'],
+  ['jja', 'JJA · July 2021', 'The clearest of the four. Coastline and vegetation are sharply visible under light, scattered cloud on this day.'],
+  ['son', 'SON · October 2021', 'Mixed. The immediate coastline is fairly clear while cloud thickens inland, broadly consistent with September–October being the driest period.'],
+  ['djf', 'DJF · January 2022', 'Nearly total overcast with almost no land visible, consistent with the short rainy season peak.']];
+
+$('#strip').innerHTML = SKIES.map(([k, t, c]) => `<figure><img src="assets/sky_${k}.jpg" alt="Sentinel-2 true-colour image of the Suriname coast, ${t}" loading="lazy"><figcaption><b>${t}</b>${c}</figcaption></figure>`).join('');
+const stripMove = d => { const s = $('#strip'); s.scrollBy({left: d * s.firstElementChild.getBoundingClientRect().width, behavior: 'smooth'}); };
+$('#prevS').onclick = () => stripMove(-1); $('#nextS').onclick = () => stripMove(1);
+$('#strip').addEventListener('keydown', e => { if (e.key === 'ArrowRight') stripMove(1); if (e.key === 'ArrowLeft') stripMove(-1); });
+
+$('#layerOpts').innerHTML = LAYERS.map((l, i) => `<label class="opt"><input type="radio" name="lyr" value="${l.id}" ${i ? '' : 'checked'}> ${l.name}</label>`).join('');
+$('#wcLegend').innerHTML = WC.map(([n, c]) => `<div class="row"><i class="sw" style="background:${c}"></i>${n}</div>`).join('') + '<div class="row"><i class="sw" style="background:#000;height:3px"></i>Roads (OpenStreetMap)</div><div class="row"><i class="sw" style="outline:2px solid var(--loss)"></i>Gain/loss pixels outlined on top</div>';
+
+function legend(id) {
+  const el = $('#legend');
+  if (id.startsWith('gainloss')) el.innerHTML = '<div class="row"><i class="sw" style="background:var(--gain)"></i>Gain</div><div class="row"><i class="sw" style="background:var(--loss)"></i>Loss</div>';
+  else if (id === 'canopy_cover_2023') el.innerHTML = '<div class="ramp"></div><div class="ticks"><span>0%</span><span>50%</span><span>100% canopy cover</span></div>';
+  else if (id === 'canopy_class_2023') el.innerHTML = [['Sparse (<20%)', '#ffffb2'], ['Woodland (20–50%)', '#c2e699'], ['Open (50–80%)', '#78c679'], ['Closed (>80%)', '#238443']].map(([n, c]) => `<div class="row"><i class="sw" style="background:${c}"></i>${n.replace('<', '&lt;').replace('>', '&gt;')}</div>`).join('');
+  else el.innerHTML = '';
+}
+
+/* ---------------- map ---------------- */
+const map = L.map('map', {zoomSnap: 0.5, minZoom: 5, maxZoom: 16, worldCopyJump: false});
+map.fitBounds([[4.05, -57.4], [6.15, -51.3]]);
+[['land', 250], ['photo', 405], ['data', 420], ['wc', 430], ['top', 640]].forEach(([n, z]) => map.createPane(n).style.zIndex = z);
+
+const sat = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {maxZoom: 18, attribution: 'Imagery © Esri, Maxar, Earthstar Geographics, and the GIS User Community'});
+let tileOk = 0, tileBad = 0, base = 'sat';
+sat.on('tileload', () => tileOk++);
+sat.on('tileerror', () => { if (++tileBad > 3 && !tileOk && base === 'sat') { setBase('plain'); $('#offline').style.display = 'block'; } });
+let land;
+function setBase(b) {
+  base = b;
+  document.querySelectorAll('#baseSeg button').forEach(x => x.setAttribute('aria-pressed', x.dataset.b === b));
+  if (b === 'sat') sat.addTo(map); else map.removeLayer(sat);
+  if (land) land.setStyle(b === 'sat' ? {fillOpacity: 0, color: '#ffffff', weight: 1, opacity: .7, dashArray: '4 4'} : {fillOpacity: 1, fillColor: css('--land'), color: css('--mute'), weight: 1, opacity: .8, dashArray: null});
+}
+document.querySelectorAll('#baseSeg button').forEach(b => b.onclick = () => setBase(b.dataset.b));
+
+let MAN, current = 'gainloss_2004_2023';
+const live = {};
+function refresh() {
+  if (!MAN) return;
+  const z = map.getZoom(), view = map.getBounds().pad(0.25), detail = z >= 10;
+  for (const [id, L0] of Object.entries(MAN.layers)) {
+    const st = live[id] || (live[id] = {over: null, chunks: L0.chunks.map(c => ({...c, ov: null}))});
+    const on = id === current;
+    if (on && !detail) { if (!st.over) st.over = L.imageOverlay(L0.overview.file, L0.overview.bounds, {pane: 'data', className: 'px', interactive: false}).addTo(map); }
+    else if (st.over) { map.removeLayer(st.over); st.over = null; }
+    for (const c of st.chunks) {
+      const want = on && detail && view.intersects(c.bounds);
+      if (want && !c.ov) c.ov = L.imageOverlay(c.file, c.bounds, {pane: 'data', className: 'px', interactive: false}).addTo(map);
+      else if (!want && c.ov) { map.removeLayer(c.ov); c.ov = null; }
+    }
+  }
+}
+map.on('moveend zoomend', refresh);
+document.querySelectorAll('input[name=lyr]').forEach(r => r.onchange = () => { current = r.value; legend(current); refresh(); });
+legend(current);
+
+/* flights + tower */
+const flights = L.layerGroup().addTo(map);
+const tower = L.circleMarker([5.2787, -52.9248], {pane: 'top', radius: 8, color: '#13241a', weight: 2, fillColor: '#ffd400', fillOpacity: 1})
+  .bindTooltip('Guyaflux tower (ICOS GF-Guy)', {direction: 'right', offset: [10, 0], className: 'tower-lbl'}).addTo(map);
+$('#tgFlights').onchange = e => e.target.checked ? flights.addTo(map) : map.removeLayer(flights);
+$('#tgTower').onchange = e => e.target.checked ? tower.addTo(map) : map.removeLayer(tower);
+
+/* hotspots */
+const hotBoxes = L.layerGroup().addTo(map);
+$('#tgHot').onchange = e => e.target.checked ? hotBoxes.addTo(map) : map.removeLayer(hotBoxes);
+let H = null, mode = 'landsat', sw = 50;
+const swline = $('#swline');
+function clip() {
+  if (!H || mode !== 'landsat' || !H.after) return;
+  const el = H.after.getElement(); if (!el || !el.offsetWidth) return;
+  const mr = map.getContainer().getBoundingClientRect(), ir = el.getBoundingClientRect();
+  const x = mr.left + mr.width * sw / 100;
+  const local = Math.max(0, Math.min(el.offsetWidth, (x - ir.left) * (el.offsetWidth / ir.width)));
+  el.style.clipPath = `inset(0 0 0 ${local}px)`;
+  swline.style.left = (mr.width * sw / 100 - 1) + 'px';
+}
+map.on('move zoom zoomend resize', clip);
+$('#swipe').oninput = e => { sw = +e.target.value; clip(); };
+
+function clearHot() {
+  if (!H) return;
+  ['before', 'after', 'wc', 'roads', 'outline'].forEach(k => H[k] && map.removeLayer(H[k]));
+  H = null; swline.style.display = 'none'; $('#lblA').style.display = $('#lblB').style.display = 'none';
+}
+function setMode(m) {
+  mode = m;
+  document.querySelectorAll('#hotMode button').forEach(x => x.setAttribute('aria-pressed', x.dataset.m === m));
+  if (!H) return;
+  const ls = m === 'landsat';
+  [H.before, H.after].forEach(o => ls ? o.addTo(map) : map.removeLayer(o));
+  [H.wc, H.roads].forEach(o => ls ? map.removeLayer(o) : o.addTo(map));
+  $('#swipeBox').hidden = !ls; $('#wcLegend').hidden = ls;
+  swline.style.display = ls ? 'block' : 'none';
+  $('#lblA').style.display = $('#lblB').style.display = ls ? 'block' : 'none';
+  requestAnimationFrame(clip);
+}
+document.querySelectorAll('#hotMode button').forEach(b => b.onclick = () => setMode(b.dataset.m));
+async function openHot(key) {
+  clearHot();
+  const h = MAN.hotspots[key], [w, s, e, n] = h.box;
+  H = {key};
+  H.before = L.imageOverlay(h['2003_2005'].file, h['2003_2005'].bounds, {pane: 'photo'});
+  H.after = L.imageOverlay(h['2022_2024'].file, h['2022_2024'].bounds, {pane: 'photo'});
+  H.after.on('load', clip);
+  H.wc = L.imageOverlay(h.worldcover.file, h.worldcover.bounds, {pane: 'wc', className: 'px'});
+  H.roads = L.geoJSON(null, {pane: 'top', style: {color: '#111', weight: 1.4, opacity: .9}});
+  fetch(`hotspots/roads_${key}.json`).then(r => r.json()).then(g => H && H.key === key && H.roads.addData(g)).catch(() => {});
+  H.outline = L.rectangle([[s, w], [n, e]], {pane: 'top', fill: false, color: '#fff', weight: 2, dashArray: '6 5', interactive: false}).addTo(map);
+  $('#hotTitle').textContent = HOTTXT[key][0];
+  $('#hotText').textContent = HOTTXT[key][1];
+  $('#hotpanel').classList.add('on');
+  if (current === 'none' || !current.startsWith('gainloss')) { current = 'gainloss_2004_2023'; document.querySelector('input[value=gainloss_2004_2023]').checked = true; legend(current); }
+  map.fitBounds([[s, w], [n, e]], {padding: [10, 10]});
+  setMode(mode);
+  if (innerWidth < 900) $('#mapbox').scrollIntoView({behavior: 'smooth'});
+}
+$('#hotClose').onclick = () => { clearHot(); $('#hotpanel').classList.remove('on'); map.fitBounds([[4.05, -57.4], [6.15, -51.3]]); };
+
+/* ---------------- load data ---------------- */
+Promise.all([
+  fetch('layers/manifest.json').then(r => r.json()),
+  fetch('data/countries.json').then(r => r.json()),
+  fetch('data/flights.json').then(r => r.json())
+]).then(([man, countries, fl]) => {
+  MAN = man;
+  land = L.geoJSON(countries, {pane: 'land', interactive: false}).addTo(map);
+  setBase('sat');
+  L.geoJSON(fl, {pane: 'top', style: f => f.properties.kind === 'line' ? {color: '#111', weight: 1.6, dashArray: '5 4', opacity: .9} : {color: '#fff', weight: 1.5, fill: false, opacity: .9},
+    onEachFeature: (f, l) => l.bindTooltip(f.properties.name.replace('Box', 'survey box').replace('Zamboni', 'Zamboni flight pattern'))}).addTo(flights);
+  for (const [k, h] of Object.entries(man.hotspots)) {
+    const [w, s, e, n] = h.box;
+    L.rectangle([[s, w], [n, e]], {pane: 'top', color: h.kind === 'loss' ? '#ff2a1a' : '#1f4fff', weight: 2, dashArray: '6 5', fillOpacity: .05})
+      .bindTooltip(`${HOTTXT[k][0]}: ${h.kind} hotspot. Click to compare.`).on('click', () => openHot(k)).addTo(hotBoxes);
+  }
+  $('#hotCards').innerHTML = Object.entries(man.hotspots).map(([k, h]) => `<button type="button" class="hcard" data-k="${k}"><span class="tag ${h.kind}">${h.kind === 'loss' ? 'Loss' : 'Gain'} hotspot</span><h3>${HOTTXT[k][0]}</h3><p>${HOTTXT[k][1]}</p></button>`).join('');
+  document.querySelectorAll('.hcard').forEach(b => b.onclick = () => { $('#map-sec').scrollIntoView({behavior: 'smooth'}); openHot(b.dataset.k); });
+  refresh();
+}).catch(err => { $('#offline').textContent = 'Map data failed to load: ' + err.message; $('#offline').style.display = 'block'; });
+
+/* ---------------- charts ---------------- */
+const PCFG = {displayModeBar: false, responsive: true};
+const baseLayout = () => ({paper_bgcolor: 'rgba(0,0,0,0)', plot_bgcolor: 'rgba(0,0,0,0)', font: {family: 'Overpass, sans-serif', color: css('--ink'), size: 14},
+  margin: {l: 64, r: 16, t: 24, b: 48}, hovermode: 'x unified', showlegend: true, legend: {orientation: 'h', y: -0.16},
+  xaxis: {gridcolor: css('--line'), zeroline: false}, yaxis: {gridcolor: css('--line'), zeroline: false}});
+let S;
+
+function drawArea(view) {
+  const A = S.area, C = A.countries, names = ['Suriname', 'French Guiana'];
+  const shapes = [];
+  names.forEach((_, i) => {
+    const yref = i ? 'y2 domain' : 'y domain', xref = i ? 'x2' : 'x';
+    A.nino.forEach(([a, b]) => shapes.push({type: 'rect', xref, yref, x0: a, x1: b, y0: 0, y1: 1, fillcolor: '#ff2a1a', opacity: .14, line: {width: 0}, layer: 'below'}));
+    A.nina.forEach(([a, b]) => shapes.push({type: 'rect', xref, yref, x0: a, x1: b, y0: 0, y1: 1, fillcolor: '#1f77b4', opacity: .14, line: {width: 0}, layer: 'below'}));
+  });
+  const traces = names.map((n, i) => {
+    const c = C[n], xa = i ? 'x2' : 'x', ya = i ? 'y2' : 'y';
+    if (view === 'change') return {type: 'bar', name: n, x: c.year, y: c.change, xaxis: xa, yaxis: ya, showlegend: false,
+      marker: {color: c.change.map(v => v == null ? '#999' : v >= 0 ? '#1b7a35' : '#8b4513')},
+      customdata: c.area, hovertemplate: `${n}: %{y:+.1f} km² (total %{customdata:.0f} km²)<extra></extra>`};
+    return {type: 'scatter', mode: 'lines+markers', name: n, x: c.year, y: c.area, xaxis: xa, yaxis: ya, showlegend: false,
+      line: {color: '#1b7a35', width: 2.5}, marker: {size: 5}, hovertemplate: `${n}: %{y:.0f} km²<extra></extra>`};
+  });
+  const L0 = baseLayout(), unit = view === 'change' ? 'km² vs previous year' : 'Mangrove area (km²)';
+  Object.assign(L0, {grid: {rows: 2, columns: 1, pattern: 'independent', roworder: 'top to bottom'}, shapes,
+    xaxis: {...L0.xaxis, range: [1984, 2024], matches: 'x2'}, xaxis2: {...L0.xaxis, range: [1984, 2024]},
+    yaxis: {...L0.yaxis, title: {text: unit, font: {size: 13}}}, yaxis2: {...L0.yaxis, title: {text: unit, font: {size: 13}}},
+    annotations: names.map((n, i) => ({text: `<b>${n}</b>`, xref: 'paper', yref: i ? 'y2 domain' : 'y domain', x: 0, y: 1.08, showarrow: false, xanchor: 'left', font: {size: 15}})),
+    margin: {l: 64, r: 16, t: 30, b: 40}, hovermode: 'closest'});
+  Plotly.react('areaChart', traces, L0, PCFG);
+}
+document.querySelectorAll('#areaSeg button').forEach(b => b.onclick = () => {
+  document.querySelectorAll('#areaSeg button').forEach(x => x.setAttribute('aria-pressed', x === b)); drawArea(b.dataset.v); });
+
+const VARS = {
+  rain: {label: 'Rainfall', unit: {daily: 'mm/day', ampm: 'mm per window', weekly: 'mm per window'}},
+  ssrd: {label: 'Solar (SW) radiation', unit: {daily: 'MJ/m²/day', ampm: 'MJ/m² per window', weekly: 'MJ/m² per window'}},
+  cloud: {label: 'Cloud cover', unit: {daily: '%', ampm: '%', weekly: '%'}},
+  convfrac: {label: 'Convective precipitation fraction', unit: {daily: 'fraction', ampm: 'fraction', weekly: 'fraction'}},
+  temp: {label: '2 m temperature', unit: {daily: '°C'}}};
+const CAPS = {
+  daily: {
+    rain: 'The 20-year average shows the bimodal rainfall pattern: a short dry season around February–March, a wetter period from April through July, and a longer dry season from August through November. In the 2015/16 El Niño years rainfall was much more erratic, with sharp spikes during the normally wet season and spells below average.',
+    ssrd: 'Solar radiation runs inverse to rainfall and cloud: lowest in the wet months (April–July), highest in the drier September–October. The El Niño years swing more from day to day in both directions.',
+    cloud: 'Cloud cover tracks rainfall, peaking in the wet months and dropping in the dry seasons. 2015/16 shows bigger extremes both ways: clearer than usual in parts of the wet season, cloudier spikes in the dry season.',
+    convfrac: 'The convective fraction stays high year-round (about 0.6–0.9), as expected in the tropics, and rises towards 0.9 in the drier months, when what rain does fall is more likely to be short, intense storms. 2015/16 tracks the average closely, so El Niño changed how much and when it rained more than the type of rain.',
+    temp: null},
+  ampm: {
+    rain: 'Afternoons are wetter than mornings across nearly the whole year, and the gap is widest in the wet season (April–July).',
+    ssrd: 'Afternoon radiation runs roughly double the morning values. That partly reflects the sun being higher later in the day, so it shouldn\'t be read as "mornings are cloudier".',
+    cloud: 'Total cloud cover doesn\'t differ much between morning and afternoon. The bigger difference is in what kind of rain falls (see convective fraction).',
+    convfrac: 'The most decision-relevant measure for flight timing. Afternoon convective fraction is consistently higher than morning, and the gap widens in August–October (afternoon near 0.90–0.95 vs morning around 0.80–0.85), right over the proposed deployment window.'},
+  weekly: 'Grey band: middle 80% of other years (2004–2023 excluding 2015–16); grey line: their median. In August–September both 2015 and 2016 mostly fall within the normal range. In French Guiana, August 2015 mornings were cloudier and rainier and August 2016 mornings clearer and sunnier. In Suriname both years stayed close to the median in the deployment window, with more variation outside it.'};
+
+const md2date = md => '2020-' + md;
+function climOpts() {
+  const view = $('#cView').value, place = $('#cPlace').value;
+  const keys = view === 'daily' ? ['rain', 'ssrd', 'cloud', 'convfrac', 'temp'] : ['rain', 'ssrd', 'cloud', 'convfrac'];
+  const cur = $('#cVar').value || 'convfrac';
+  $('#cVar').innerHTML = keys.map(k => `<option value="${k}" ${k === cur ? 'selected' : ''}>${VARS[k].label}</option>`).join('');
+  $('#winWrap').hidden = view !== 'weekly';
+  const placeSel = $('#cPlace');
+  placeSel.options[1].disabled = view === 'daily';
+  if (view === 'daily' && place !== 'Suriname') placeSel.value = 'Suriname';
+}
+function drawClim() {
+  const view = $('#cView').value, place = $('#cPlace').value, v = $('#cVar').value, win = $('#cWin').value;
+  const L0 = baseLayout(), unit = VARS[v].unit[view];
+  L0.yaxis.title = {text: `${VARS[v].label} (${unit})`, font: {size: 13}};
+  let tr = [];
+  const shade = view === 'weekly' ? {x0: 30.5, x1: 39.5} : {x0: '2020-08-01', x1: '2020-09-30'};
+  L0.shapes = [{type: 'rect', xref: 'x', yref: 'paper', ...shade, y0: 0, y1: 1, fillcolor: '#f2c200', opacity: .18, line: {width: 0}, layer: 'below'}];
+  L0.annotations = [{xref: 'x', yref: 'paper', x: view === 'weekly' ? 35 : '2020-08-31', y: 1.02, text: 'Aug–Sep window', showarrow: false, font: {size: 12, color: css('--mute')}}];
+  if (view === 'daily') {
+    const D = S.daily, x = D.md.map(md2date);
+    tr = [{x, y: D.clim[v], name: '2004–2023 average', line: {color: '#1f77b4', width: 2.5}},
+          {x, y: D.nino[v], name: '2015/16 El Niño', line: {color: '#d62728', width: 2.5}}];
+    L0.xaxis = {...L0.xaxis, tickformat: '%b', dtick: 'M1', hoverformat: '%d %b'};
+  } else if (view === 'ampm') {
+    const D = S.ampm[place], x = D.md.map(md2date);
+    tr = [{x, y: D.clim['am_' + v], name: '8am–12pm', line: {color: '#1f77b4', width: 2.5}},
+          {x, y: D.clim['pm_' + v], name: '12pm–4pm', line: {color: '#ff7f0e', width: 2.5}}];
+    L0.xaxis = {...L0.xaxis, tickformat: '%b', dtick: 'M1', hoverformat: '%d %b'};
+  } else {
+    const D = S.ampm[place], b = D.band[`${win}_${v}`], x = D.weeks;
+    tr = [{x, y: b.hi, name: 'p90', line: {width: 0}, showlegend: false, hoverinfo: 'skip'},
+          {x, y: b.lo, name: 'Middle 80% of other years', fill: 'tonexty', fillcolor: 'rgba(140,150,140,.35)', line: {width: 0}, hoverinfo: 'skip'},
+          {x, y: b.med, name: 'Median of other years', line: {color: '#666', width: 1.6}},
+          {x, y: b['2015'], name: '2015', line: {color: '#d62728', width: 2.4}},
+          {x, y: b['2016'], name: '2016', line: {color: '#ff9900', width: 2.4}}];
+    const starts = [1, 5, 9, 14, 18, 22, 27, 31, 36, 40, 44, 49];
+    L0.xaxis = {...L0.xaxis, tickvals: starts, ticktext: ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'], title: {text: 'Week of year', font: {size: 13}}};
+  }
+  tr.forEach(t => { t.type = 'scatter'; t.mode = 'lines'; if (t.hoverinfo !== 'skip') t.hovertemplate = `%{y:.${v === 'convfrac' ? 2 : 1}f}`; });
+  if (v === 'rain' || v === 'ssrd' || v === 'cloud') L0.yaxis.rangemode = 'tozero';
+  Plotly.react('climChart', tr, L0, PCFG);
+  let cap = view === 'weekly' ? CAPS.weekly : CAPS[view][v];
+  if (view === 'daily' && v === 'temp') { const t = S.daily.temp_stats; cap = `Mean annual temperature is ${t.mean} °C, from about ${t.min} °C to ${t.max} °C through the year (7-day smoothed), warming from a January–February low towards an October peak. This matches published climate normals for the region, which supports the ERA5 temperatures.`; }
+  if (view === 'daily') cap += ' (Daily series are available for Suriname only.)';
+  $('#climCap').textContent = cap;
+}
+['#cView', '#cPlace'].forEach(s => $(s).onchange = () => { climOpts(); drawClim(); });
+['#cVar', '#cWin'].forEach(s => $(s).onchange = drawClim);
+
+fetch('data/series.json').then(r => r.json()).then(s => {
+  S = s;
+  const C = s.area.countries;
+  $('#figs').innerHTML = ['Suriname', 'French Guiana'].map(n => {
+    const a = C[n].area, d = a[a.length - 1] - a[0];
+    return `<div class="fig"><b>${fmt(a[a.length - 1])} km²</b><span>${n} mangroves in 2023, ${d >= 0 ? '+' : '−'}${fmt(Math.abs(d))} km² since 1984</span></div>`;
+  }).join('');
+  drawArea('change'); climOpts(); drawClim();
+}).catch(err => { $('#climCap').textContent = 'Chart data failed to load: ' + err.message; });
+
+addEventListener('resize', () => requestAnimationFrame(clip));
+}
+</script>
+</body>
+</html>
